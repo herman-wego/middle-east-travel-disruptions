@@ -1,0 +1,734 @@
+/**
+ * Middle East Travel Disruptions – Live Status
+ * * HOW TO RUN:
+ * This is a complete, single-file React application designed to be run in a modern React environment
+ * (like Create React App, Vite, or a sandbox like CodeSandbox/StackBlitz).
+ * * Prerequisites (if setting up locally with Vite):
+ * 1. npm create vite@latest my-app -- --template react
+ * 2. cd my-app
+ * 3. npm install lucide-react
+ * 4. Install Tailwind CSS (https://tailwindcss.com/docs/guides/vite)
+ * 5. Replace src/App.jsx with this file's contents.
+ * 6. npm run dev
+ * * FEATURES INCLUDED:
+ * - Persistent localStorage state for both Airports and Airlines
+ * - Auto-refresh every 10 minutes (re-renders from local state & updates timestamp)
+ * - Proxy fetcher stub included for future backend API integration
+ * - Admin-lite UI (click the 'Edit' pencil on any row to update status, notes, and links)
+ * - Responsive newsroom-style design (Tailwind)
+ * - Search, filter, and multi-column sorting capabilities
+ */
+
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  Search, RefreshCw, Edit2, ExternalLink, Plus, Trash2, 
+  ChevronUp, ChevronDown, CheckCircle, AlertTriangle, 
+  XCircle, HelpCircle, Plane, Building2
+} from 'lucide-react';
+
+// --- SEED DATA ---
+const SEED_AIRPORTS = [
+  { name: 'Dubai Intl', city: 'Dubai', country: 'UAE', iata: 'DXB' },
+  { name: 'Istanbul Airport', city: 'Istanbul', country: 'Türkiye', iata: 'IST' },
+  { name: 'Hamad Intl', city: 'Doha', country: 'Qatar', iata: 'DOH' },
+  { name: 'King Abdulaziz Intl', city: 'Jeddah', country: 'Saudi', iata: 'JED' },
+  { name: 'Istanbul Sabiha Gökçen', city: 'Istanbul', country: 'Türkiye', iata: 'SAW' },
+  { name: 'Antalya', city: 'Antalya', country: 'Türkiye', iata: 'AYT' },
+  { name: 'King Khalid Intl', city: 'Riyadh', country: 'Saudi', iata: 'RUH' },
+  { name: 'Zayed Intl', city: 'Abu Dhabi', country: 'UAE', iata: 'AUH' },
+  { name: 'Cairo Intl', city: 'Cairo', country: 'Egypt', iata: 'CAI' },
+  { name: 'Sharjah Intl', city: 'Sharjah', country: 'UAE', iata: 'SHJ' },
+  { name: 'Kuwait Intl', city: 'Kuwait City', country: 'Kuwait', iata: 'KWI' },
+  { name: 'Ben Gurion Intl', city: 'Tel Aviv', country: 'Israel', iata: 'TLV' },
+  { name: 'Mehrabad Intl', city: 'Tehran', country: 'Iran', iata: 'THR' },
+  { name: 'Ankara Esenboğa', city: 'Ankara', country: 'Türkiye', iata: 'ESB' },
+  { name: 'Muscat Intl', city: 'Muscat', country: 'Oman', iata: 'MCT' },
+  { name: 'King Fahd Intl', city: 'Dammam', country: 'Saudi', iata: 'DMM' },
+  { name: 'İzmir Adnan Menderes', city: 'İzmir', country: 'Türkiye', iata: 'ADB' },
+  { name: 'Prince Mohammad bin Abdulaziz', city: 'Medina', country: 'Saudi', iata: 'MED' },
+  { name: 'Hurghada Intl', city: 'Hurghada', country: 'Egypt', iata: 'HRG' },
+  { name: 'Bahrain Intl', city: 'Muharraq', country: 'Bahrain', iata: 'BAH' },
+  { name: 'Queen Alia Intl', city: 'Amman', country: 'Jordan', iata: 'AMM' },
+  { name: 'Larnaca Intl', city: 'Larnaca', country: 'Cyprus', iata: 'LCA' },
+  { name: 'Mashhad Intl', city: 'Mashhad', country: 'Iran', iata: 'MHD' },
+  { name: 'Imam Khomeini Intl', city: 'Tehran', country: 'Iran', iata: 'IKA' },
+  { name: 'Sharm El Sheikh Intl', city: 'Sharm El Sheikh', country: 'Egypt', iata: 'SSH' },
+  { name: 'Dalaman', city: 'Dalaman', country: 'Türkiye', iata: 'DLM' },
+  { name: 'Beirut–Rafic Hariri Intl', city: 'Beirut', country: 'Lebanon', iata: 'BEY' },
+  { name: 'Al Maktoum Intl', city: 'Dubai', country: 'UAE', iata: 'DWC' },
+  { name: 'Ras Al Khaimah Intl', city: 'Ras Al Khaimah', country: 'UAE', iata: 'RKT' },
+  { name: 'Ta’if Intl', city: 'Ta’if', country: 'Saudi', iata: 'TIF' },
+  { name: 'Abha Regional', city: 'Abha', country: 'Saudi', iata: 'AHB' },
+  { name: 'Tabuk', city: 'Tabuk', country: 'Saudi', iata: 'TUU' },
+  { name: 'Prince Nayef / Qassim', city: 'Gassim', country: 'Saudi', iata: 'ELQ' },
+  { name: 'Yanbu', city: 'Yanbu', country: 'Saudi', iata: 'YNB' },
+  { name: 'AlUla Intl', city: 'AlUla', country: 'Saudi', iata: 'ULH' },
+  { name: 'Çukurova Intl', city: 'Adana/Mersin', country: 'Türkiye', iata: 'COV' },
+  { name: 'Milas–Bodrum', city: 'Bodrum', country: 'Türkiye', iata: 'BJV' },
+  { name: 'Gaziantep', city: 'Gaziantep', country: 'Türkiye', iata: 'GZT' },
+  { name: 'Trabzon', city: 'Trabzon', country: 'Türkiye', iata: 'TZX' },
+  { name: 'Konya', city: 'Konya', country: 'Türkiye', iata: 'KYA' },
+  { name: 'Kayseri Erkilet', city: 'Kayseri', country: 'Türkiye', iata: 'ASR' },
+  { name: 'Borg El Arab', city: 'Alexandria', country: 'Egypt', iata: 'HBE' },
+  { name: 'Luxor', city: 'Luxor', country: 'Egypt', iata: 'LXR' },
+  { name: 'Aswan', city: 'Aswan', country: 'Egypt', iata: 'ASW' },
+  { name: 'Marsa Alam', city: 'Marsa Alam', country: 'Egypt', iata: 'RMF' },
+  { name: 'Aqaba', city: 'Aqaba', country: 'Jordan', iata: 'AQJ' },
+  { name: 'Paphos Intl', city: 'Paphos', country: 'Cyprus', iata: 'PFO' },
+  { name: 'Baghdad Intl', city: 'Baghdad', country: 'Iraq', iata: 'BGW' },
+  { name: 'Erbil Intl', city: 'Erbil', country: 'Iraq', iata: 'EBL' },
+  { name: 'Basra Intl', city: 'Basra', country: 'Iraq', iata: 'BSR' }
+].map(apt => ({
+  id: apt.iata,
+  ...apt,
+  status: 'unknown',
+  note: '',
+  lastChecked: new Date().toISOString(),
+  airportStatusUrl: null,
+  airlineStatusLinks: []
+}));
+
+// --- STUB FOR FUTURE BACKEND INTEGRATION ---
+/**
+ * TODO: Serverless Proxy Integration
+ * 1. Deploy a Cloudflare Worker or Vercel Function.
+ * 2. It should accept a list of IDs or a region code.
+ * 3. The worker scrapes official sources or checks APIs (handling CORS & rate limits safely).
+ * 4. Call that endpoint here instead of just returning the local data.
+ */
+async function fetchLiveUpdatesFromProxy(currentData) {
+  // Simulate network delay
+  await new Promise(resolve => setTimeout(resolve, 800));
+  // Currently just returning local data, updating timestamps
+  const now = new Date().toISOString();
+  return {
+    airports: currentData.airports.map(a => ({ ...a, lastChecked: now })),
+    airlines: currentData.airlines.map(a => ({ ...a, lastChecked: now }))
+  };
+}
+
+// --- UTILS ---
+const formatDate = (isoString) => {
+  if (!isoString) return 'Never';
+  const d = new Date(isoString);
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' ' + 
+         d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+};
+
+const getStatusConfig = (status) => {
+  switch (status) {
+    case 'normal': return { color: 'bg-green-100 text-green-800 border-green-200', icon: CheckCircle, label: 'Normal' };
+    case 'disrupted': return { color: 'bg-orange-100 text-orange-800 border-orange-200', icon: AlertTriangle, label: 'Disrupted' };
+    case 'closed': return { color: 'bg-red-100 text-red-800 border-red-200', icon: XCircle, label: 'Closed' };
+    default: return { color: 'bg-gray-100 text-gray-800 border-gray-200', icon: HelpCircle, label: 'Unknown' };
+  }
+};
+
+// --- COMPONENTS ---
+
+const StatusBadge = ({ status }) => {
+  const config = getStatusConfig(status);
+  const Icon = config.icon;
+  return (
+    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${config.color}`}>
+      <Icon className="w-3.5 h-3.5 mr-1" />
+      {config.label}
+    </span>
+  );
+};
+
+const ExpandableNote = ({ text }) => {
+  const [expanded, setExpanded] = useState(false);
+  if (!text) return <span className="text-gray-400 italic text-sm">No notes</span>;
+  
+  const isLong = text.length > 60;
+  const displayText = expanded ? text : text.slice(0, 60) + (isLong ? '...' : '');
+
+  return (
+    <div className="text-sm text-gray-700">
+      {displayText}
+      {isLong && (
+        <button 
+          onClick={() => setExpanded(!expanded)} 
+          className="ml-1 text-blue-600 hover:text-blue-800 font-medium text-xs focus:outline-none"
+        >
+          {expanded ? 'less' : 'more'}
+        </button>
+      )}
+    </div>
+  );
+};
+
+const EditAirportModal = ({ airport, onSave, onClose }) => {
+  const [formData, setFormData] = useState({ ...airport });
+
+  const handleAirlineLinkChange = (index, field, value) => {
+    const newLinks = [...formData.airlineStatusLinks];
+    newLinks[index][field] = value;
+    setFormData({ ...formData, airlineStatusLinks: newLinks });
+  };
+
+  const addAirlineLink = () => {
+    setFormData({
+      ...formData,
+      airlineStatusLinks: [...formData.airlineStatusLinks, { airlineName: '', url: '' }]
+    });
+  };
+
+  const removeAirlineLink = (index) => {
+    const newLinks = formData.airlineStatusLinks.filter((_, i) => i !== index);
+    setFormData({ ...formData, airlineStatusLinks: newLinks });
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    onSave({ ...formData, lastChecked: new Date().toISOString() });
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+        <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center sticky top-0 bg-white/95 backdrop-blur z-10">
+          <h2 className="text-xl font-bold text-gray-900">Update Status: {airport.iata}</h2>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1">
+            <XCircle className="w-6 h-6" />
+          </button>
+        </div>
+        
+        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1">Status</label>
+              <select 
+                value={formData.status}
+                onChange={(e) => setFormData({...formData, status: e.target.value})}
+                className="w-full rounded-lg border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-gray-50 border p-2.5"
+              >
+                <option value="normal">Normal</option>
+                <option value="disrupted">Disrupted</option>
+                <option value="closed">Closed</option>
+                <option value="unknown">Unknown</option>
+              </select>
+            </div>
+            
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1">Official Status URL</label>
+              <input 
+                type="url"
+                placeholder="https://..."
+                value={formData.airportStatusUrl || ''}
+                onChange={(e) => setFormData({...formData, airportStatusUrl: e.target.value})}
+                className="w-full rounded-lg border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-gray-50 border p-2.5"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-1">Editor Note / Details</label>
+            <textarea 
+              rows="3"
+              value={formData.note}
+              onChange={(e) => setFormData({...formData, note: e.target.value})}
+              className="w-full rounded-lg border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-gray-50 border p-2.5"
+              placeholder="e.g., Delays averaging 45 mins due to airspace restrictions..."
+            />
+          </div>
+
+          <div className="pt-2 border-t border-gray-100">
+            <div className="flex justify-between items-center mb-3">
+              <label className="block text-sm font-semibold text-gray-700">Airline Advisories for this Airport</label>
+              <button 
+                type="button" 
+                onClick={addAirlineLink}
+                className="text-sm text-blue-600 hover:text-blue-800 flex items-center font-medium bg-blue-50 px-2 py-1 rounded"
+              >
+                <Plus className="w-4 h-4 mr-1" /> Add Link
+              </button>
+            </div>
+            
+            {formData.airlineStatusLinks.length === 0 && (
+              <p className="text-sm text-gray-500 italic">No airline links added yet.</p>
+            )}
+
+            <div className="space-y-3">
+              {formData.airlineStatusLinks.map((link, idx) => (
+                <div key={idx} className="flex gap-2 items-start">
+                  <input
+                    type="text"
+                    placeholder="Airline Name"
+                    value={link.airlineName}
+                    onChange={(e) => handleAirlineLinkChange(idx, 'airlineName', e.target.value)}
+                    className="w-1/3 rounded-lg border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-gray-50 border p-2 text-sm"
+                    required
+                  />
+                  <input
+                    type="url"
+                    placeholder="URL (https://...)"
+                    value={link.url}
+                    onChange={(e) => handleAirlineLinkChange(idx, 'url', e.target.value)}
+                    className="flex-1 rounded-lg border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-gray-50 border p-2 text-sm"
+                    required
+                  />
+                  <button 
+                    type="button" 
+                    onClick={() => removeAirlineLink(idx)}
+                    className="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
+                  >
+                    <Trash2 className="w-5 h-5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="pt-5 border-t border-gray-100 flex justify-end gap-3">
+            <button 
+              type="button" 
+              onClick={onClose}
+              className="px-5 py-2.5 rounded-lg text-sm font-medium text-gray-700 bg-white border border-gray-300 hover:bg-gray-50"
+            >
+              Cancel
+            </button>
+            <button 
+              type="submit"
+              className="px-5 py-2.5 rounded-lg text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 shadow-sm"
+            >
+              Save Updates
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+// Similar minimal modal for Airlines (Implementation omitted for brevity, reusing structural concepts)
+const EditAirlineModal = ({ airline, onSave, onClose }) => {
+  const [formData, setFormData] = useState({ ...airline });
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    onSave({ ...formData, lastChecked: new Date().toISOString() });
+  };
+
+  return (
+     <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg">
+        <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center">
+          <h2 className="text-xl font-bold text-gray-900">{airline.id ? 'Edit' : 'Add'} Airline</h2>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><XCircle className="w-6 h-6" /></button>
+        </div>
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <div>
+             <label className="block text-sm font-semibold text-gray-700 mb-1">Airline Name</label>
+             <input required type="text" value={formData.name || ''} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full border p-2 rounded-lg" />
+          </div>
+          <div>
+             <label className="block text-sm font-semibold text-gray-700 mb-1">Country (Optional)</label>
+             <input type="text" value={formData.country || ''} onChange={(e) => setFormData({...formData, country: e.target.value})} className="w-full border p-2 rounded-lg" />
+          </div>
+          <div>
+             <label className="block text-sm font-semibold text-gray-700 mb-1">Advisory/Status URL</label>
+             <input type="url" value={formData.statusUrl || ''} onChange={(e) => setFormData({...formData, statusUrl: e.target.value})} className="w-full border p-2 rounded-lg" />
+          </div>
+          <div>
+             <label className="block text-sm font-semibold text-gray-700 mb-1">Note</label>
+             <textarea rows="2" value={formData.note || ''} onChange={(e) => setFormData({...formData, note: e.target.value})} className="w-full border p-2 rounded-lg" />
+          </div>
+          <div className="flex justify-end gap-3 pt-4">
+            <button type="button" onClick={onClose} className="px-4 py-2 border rounded-lg">Cancel</button>
+            <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded-lg">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+
+export default function App() {
+  // State
+  const [activeTab, setActiveTab] = useState('airports'); // 'airports' | 'airlines'
+  const [lastRefreshed, setLastRefreshed] = useState(new Date().toISOString());
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [editingAirport, setEditingAirport] = useState(null);
+  const [editingAirline, setEditingAirline] = useState(null);
+
+  // Initialize from LocalStorage or Seed Data
+  const [airports, setAirports] = useState(() => {
+    const saved = localStorage.getItem('med-airports');
+    return saved ? JSON.parse(saved) : SEED_AIRPORTS;
+  });
+  const [airlines, setAirlines] = useState(() => {
+    const saved = localStorage.getItem('med-airlines');
+    return saved ? JSON.parse(saved) : [];
+  });
+
+  // Table Filters & Sorts
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [sortConfig, setSortConfig] = useState({ key: 'name', direction: 'asc' });
+
+  // Sync to LocalStorage
+  useEffect(() => { localStorage.setItem('med-airports', JSON.stringify(airports)); }, [airports]);
+  useEffect(() => { localStorage.setItem('med-airlines', JSON.stringify(airlines)); }, [airlines]);
+
+  // Auto-refresh Timer (10 minutes)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      handleRefresh();
+    }, 10 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, [airports, airlines]);
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      const updatedData = await fetchLiveUpdatesFromProxy({ airports, airlines });
+      setAirports(updatedData.airports);
+      setAirlines(updatedData.airlines);
+      setLastRefreshed(new Date().toISOString());
+    } catch (e) {
+      console.error("Failed to refresh", e);
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  const handleSort = (key) => {
+    let direction = 'asc';
+    if (sortConfig.key === key && sortConfig.direction === 'asc') {
+      direction = 'desc';
+    }
+    setSortConfig({ key, direction });
+  };
+
+  // Processed Data (Memoized)
+  const filteredAirports = useMemo(() => {
+    let result = [...airports];
+
+    if (statusFilter !== 'all') {
+      result = result.filter(a => a.status === statusFilter);
+    }
+
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(a => 
+        a.name.toLowerCase().includes(q) || 
+        a.city.toLowerCase().includes(q) || 
+        a.country.toLowerCase().includes(q) || 
+        a.iata.toLowerCase().includes(q)
+      );
+    }
+
+    result.sort((a, b) => {
+      let aVal = a[sortConfig.key];
+      let bVal = b[sortConfig.key];
+      
+      if (sortConfig.key === 'lastChecked') {
+        aVal = new Date(aVal).getTime();
+        bVal = new Date(bVal).getTime();
+      } else if (typeof aVal === 'string') {
+        aVal = aVal.toLowerCase();
+        bVal = bVal.toLowerCase();
+      }
+
+      if (aVal < bVal) return sortConfig.direction === 'asc' ? -1 : 1;
+      if (aVal > bVal) return sortConfig.direction === 'asc' ? 1 : -1;
+      return 0;
+    });
+
+    return result;
+  }, [airports, searchQuery, statusFilter, sortConfig]);
+
+  return (
+    <div className="min-h-screen bg-gray-50 font-sans text-gray-900">
+      {/* Header */}
+      <header className="bg-slate-900 text-white shadow-md">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div>
+              <h1 className="text-2xl font-extrabold tracking-tight flex items-center gap-2">
+                <AlertTriangle className="text-orange-500 w-7 h-7" />
+                Middle East Travel Disruptions
+              </h1>
+              <p className="text-slate-400 mt-1 text-sm font-medium">Live Status & Advisories Dashboard</p>
+            </div>
+            
+            <div className="flex flex-col items-end gap-2 bg-slate-800 p-3 rounded-lg border border-slate-700 w-full md:w-auto">
+              <div className="flex items-center gap-2 text-sm">
+                <span className="flex h-2.5 w-2.5">
+                  <span className="animate-ping absolute inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                </span>
+                <span className="text-emerald-400 font-medium">Updates every 10 minutes</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-slate-400 text-xs">Last refreshed: {formatDate(lastRefreshed)}</span>
+                <button 
+                  onClick={handleRefresh}
+                  disabled={isRefreshing}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded text-xs font-semibold transition-colors disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                  Refresh
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Tabs */}
+        <div className="flex border-b border-gray-200 mb-6">
+          <button
+            onClick={() => setActiveTab('airports')}
+            className={`flex items-center gap-2 px-6 py-3 font-semibold text-sm border-b-2 transition-colors ${
+              activeTab === 'airports' 
+                ? 'border-blue-600 text-blue-600' 
+                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+            }`}
+          >
+            <Building2 className="w-4 h-4" /> Airports
+          </button>
+          <button
+            onClick={() => setActiveTab('airlines')}
+            className={`flex items-center gap-2 px-6 py-3 font-semibold text-sm border-b-2 transition-colors ${
+              activeTab === 'airlines' 
+                ? 'border-blue-600 text-blue-600' 
+                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+            }`}
+          >
+            <Plane className="w-4 h-4" /> Airlines
+          </button>
+        </div>
+
+        {/* Tab Content: Airports */}
+        {activeTab === 'airports' && (
+          <div className="space-y-4">
+            {/* Filters */}
+            <div className="flex flex-col sm:flex-row gap-4 justify-between bg-white p-4 rounded-xl shadow-sm border border-gray-200">
+              <div className="relative flex-1 max-w-md">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
+                <input 
+                  type="text" 
+                  placeholder="Search airport, city, country, IATA..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium text-gray-600">Status:</span>
+                <select 
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 bg-gray-50"
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="normal">Normal</option>
+                  <option value="disrupted">Disrupted</option>
+                  <option value="closed">Closed</option>
+                  <option value="unknown">Unknown</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Data Table */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      {['name', 'country', 'status', 'lastChecked'].map((key) => (
+                        <th 
+                          key={key}
+                          onClick={() => handleSort(key)}
+                          className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors"
+                        >
+                          <div className="flex items-center gap-1">
+                            {key.replace(/([A-Z])/g, ' $1').trim()}
+                            {sortConfig.key === key && (
+                              sortConfig.direction === 'asc' ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />
+                            )}
+                          </div>
+                        </th>
+                      ))}
+                      <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Note</th>
+                      <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Links</th>
+                      <th className="px-6 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {filteredAirports.map((airport) => (
+                      <tr key={airport.id} className="hover:bg-blue-50/30 transition-colors group">
+                        <td className="px-6 py-4">
+                          <div className="flex items-center">
+                            <div>
+                              <div className="text-sm font-bold text-gray-900">{airport.name}</div>
+                              <div className="text-xs text-gray-500 mt-0.5">{airport.city} • <span className="font-mono bg-gray-100 px-1 rounded">{airport.iata}</span></div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 text-sm text-gray-600 font-medium">
+                          {airport.country}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <StatusBadge status={airport.status} />
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-xs text-gray-500">
+                          {formatDate(airport.lastChecked)}
+                        </td>
+                        <td className="px-6 py-4 w-1/4 min-w-[200px]">
+                          <ExpandableNote text={airport.note} />
+                        </td>
+                        <td className="px-6 py-4 text-sm whitespace-nowrap">
+                          <div className="flex flex-col gap-2">
+                            {airport.airportStatusUrl ? (
+                              <a href={airport.airportStatusUrl} target="_blank" rel="noreferrer" className="text-blue-600 hover:text-blue-800 flex items-center text-xs font-medium">
+                                <ExternalLink className="w-3 h-3 mr-1" /> Official Page
+                              </a>
+                            ) : (
+                              <span className="text-gray-400 text-xs italic">No official link</span>
+                            )}
+                            
+                            {airport.airlineStatusLinks.length > 0 && (
+                              <div className="relative mt-1 group/dropdown">
+                                <button className="text-gray-700 bg-gray-100 hover:bg-gray-200 px-2 py-1 rounded text-xs flex items-center font-medium border border-gray-200">
+                                  Airline Updates <ChevronDown className="w-3 h-3 ml-1" />
+                                </button>
+                                {/* Simple CSS Dropdown */}
+                                <div className="absolute left-0 mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-lg opacity-0 invisible group-hover/dropdown:opacity-100 group-hover/dropdown:visible transition-all z-20 overflow-hidden">
+                                  <div className="max-h-48 overflow-y-auto py-1">
+                                    {airport.airlineStatusLinks.map((link, idx) => (
+                                      <a 
+                                        key={idx} 
+                                        href={link.url} 
+                                        target="_blank" 
+                                        rel="noreferrer" 
+                                        className="block px-4 py-2 text-xs text-gray-700 hover:bg-blue-50 hover:text-blue-700"
+                                      >
+                                        {link.airlineName}
+                                      </a>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                          <button 
+                            onClick={() => setEditingAirport(airport)}
+                            className="text-gray-400 hover:text-blue-600 transition-colors p-2 rounded-lg hover:bg-blue-50 focus:outline-none"
+                            title="Edit Status"
+                          >
+                            <Edit2 className="w-5 h-5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                    {filteredAirports.length === 0 && (
+                      <tr>
+                        <td colSpan="7" className="px-6 py-12 text-center text-gray-500">
+                          <div className="flex flex-col items-center justify-center">
+                            <Search className="w-8 h-8 text-gray-300 mb-2" />
+                            <p className="text-sm font-medium">No airports match your filters.</p>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab Content: Airlines */}
+        {activeTab === 'airlines' && (
+          <div className="space-y-4">
+             <div className="flex justify-between items-center bg-white p-4 rounded-xl shadow-sm border border-gray-200">
+               <div>
+                  <h3 className="font-bold text-gray-900">Airline Advisories</h3>
+                  <p className="text-sm text-gray-500">List of active alerts by carrier.</p>
+               </div>
+               <button 
+                  onClick={() => setEditingAirline({ id: Date.now().toString(), name: '', statusUrl: '', note: '' })}
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center shadow-sm"
+               >
+                 <Plus className="w-4 h-4 mr-1" /> Add Airline
+               </button>
+             </div>
+
+             <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase">Airline</th>
+                      <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase">Advisory Link</th>
+                      <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase">Note</th>
+                      <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase">Last Checked</th>
+                      <th className="px-6 py-3 text-right text-xs font-bold text-gray-500 uppercase">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200">
+                    {airlines.length === 0 ? (
+                      <tr>
+                        <td colSpan="5" className="px-6 py-12 text-center text-gray-500 text-sm">
+                          No airlines configured yet. Click "Add Airline" to seed the list.
+                        </td>
+                      </tr>
+                    ) : (
+                      airlines.map(airline => (
+                         <tr key={airline.id} className="hover:bg-gray-50">
+                           <td className="px-6 py-4 font-medium text-gray-900">{airline.name} {airline.country && <span className="text-gray-500 text-xs font-normal block">{airline.country}</span>}</td>
+                           <td className="px-6 py-4">
+                             {airline.statusUrl ? <a href={airline.statusUrl} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline flex items-center text-sm"><ExternalLink className="w-3 h-3 mr-1"/> View Advisory</a> : '-'}
+                           </td>
+                           <td className="px-6 py-4 text-sm text-gray-600 max-w-xs truncate">{airline.note}</td>
+                           <td className="px-6 py-4 text-sm text-gray-500">{formatDate(airline.lastChecked)}</td>
+                           <td className="px-6 py-4 text-right">
+                              <button onClick={() => setEditingAirline(airline)} className="text-gray-400 hover:text-blue-600 p-2"><Edit2 className="w-4 h-4" /></button>
+                           </td>
+                         </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+             </div>
+          </div>
+        )}
+      </main>
+
+      {/* Modals */}
+      {editingAirport && (
+        <EditAirportModal 
+          airport={editingAirport} 
+          onClose={() => setEditingAirport(null)}
+          onSave={(updated) => {
+            setAirports(airports.map(a => a.id === updated.id ? updated : a));
+            setEditingAirport(null);
+          }}
+        />
+      )}
+
+      {editingAirline && (
+        <EditAirlineModal 
+          airline={editingAirline} 
+          onClose={() => setEditingAirline(null)}
+          onSave={(updated) => {
+            const exists = airlines.find(a => a.id === updated.id);
+            if (exists) {
+              setAirlines(airlines.map(a => a.id === updated.id ? updated : a));
+            } else {
+              setAirlines([...airlines, updated]);
+            }
+            setEditingAirline(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
